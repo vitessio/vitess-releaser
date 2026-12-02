@@ -18,8 +18,6 @@ package release
 
 import (
 	"fmt"
-	"io/fs"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -29,11 +27,6 @@ import (
 	"github.com/vitessio/vitess-releaser/go/releaser/github"
 	"github.com/vitessio/vitess-releaser/go/releaser/logging"
 	"github.com/vitessio/vitess-releaser/go/releaser/utils"
-)
-
-const (
-	vtopDefaultsFile       = "./pkg/apis/planetscale/v2/defaults.go"
-	vtopInitialClusterFile = "./test/endtoend/operator/101_initial_cluster.yaml"
 )
 
 func VtopCreateReleasePR(state *releaser.State) (*logging.ProgressLogging, func() string) {
@@ -153,7 +146,9 @@ func VtopCreateReleasePR(state *releaser.State) (*logging.ProgressLogging, func(
 
 		// 9. Update test code with proper images
 		pl.NewStepf("Update vitess-operator test code to use proper images")
-		updateVtopTests(vitessPreviousRelease, strings.ToLower(state.VitessRelease.Release))
+		if err := updateVtopTests(vitessPreviousRelease, strings.ToLower(state.VitessRelease.Release)); err != nil {
+			utils.BailOut(err, "failed to update the vitess-operator test code")
+		}
 
 		if !git.CommitAll("Update test code to use proper image") {
 			commitCount++
@@ -199,70 +194,4 @@ func updateVitessDeps(state *releaser.State) {
 
 	utils.Exec("go", "get", "-u", fmt.Sprintf("vitess.io/vitess@v0.%s.%s", currentReleaseSlice[0], strings.ToLower(currentReleaseSlice[2])))
 	utils.Exec("go", "mod", "tidy")
-}
-
-/*
-	function updateVitessImages() {
-	  old_vitess_version=$1
-	  new_vitess_version=$2
-
-	  operator_files=$(find -E $ROOT/test/endtoend/operator/* -name "*.yaml" | grep -v "101_initial_cluster.yaml")
-	  sed -i.bak -E "s/vitess\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/lite:v$new_vitess_version\3/g" $operator_files
-	  sed -i.bak -E "s/vitess\/vtadmin:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/vtadmin:v$new_vitess_version\3/g" $operator_files
-	  sed -i.bak -E "s/vitess\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/lite:v$new_vitess_version\3\"/g" $ROOT/pkg/apis/planetscale/v2/defaults.go
-	  sed -i.bak -E "s/vitess\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/lite:v$old_vitess_version\3/g" $ROOT/test/endtoend/operator/101_initial_cluster.yaml
-
-	  rm -f $(find -E $ROOT/test/endtoend/operator/ -name "*.yaml.bak") $ROOT/pkg/apis/planetscale/v2/defaults.go.bak
-	}
-*/
-func updateVtopTests(vitessPreviousVersion, vitessNewVersion string) {
-	testFiles := vtopTestFiles()
-
-	// sed -i.bak -E "s/vitess\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/lite:v$new_vitess_version\3/g" $operator_files
-	args := append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\\/lite:v%s\\3/g", vitessNewVersion)}, testFiles...)
-	utils.Exec("sed", args...)
-
-	// sed -i.bak -E "s/vitess\/vtadmin:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/vtadmin:v$new_vitess_version\3/g" $operator_files
-	args = append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/vtadmin:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\\/vtadmin:v%s\\3/g", vitessNewVersion)}, testFiles...)
-	utils.Exec("sed", args...)
-
-	// sed -i.bak -E "s/vitess\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/lite:v$new_vitess_version\3\"/g" $ROOT/pkg/apis/planetscale/v2/defaults.go
-	args = append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?(.*)/vitess\\/lite:v%s\\3\"/g", vitessNewVersion)}, vtopDefaultsFile)
-	utils.Exec("sed", args...)
-
-	// sed -i.bak -E "s/vitess\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\/lite:v$old_vitess_version\3/g" $ROOT/test/endtoend/operator/101_initial_cluster.yaml
-	args = append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/lite:([^-]*)(-rc[0-9]*)?(-mysql.*)?/vitess\\/lite:v%s\\3/g", vitessPreviousVersion)}, vtopInitialClusterFile)
-	utils.Exec("sed", args...)
-
-	filesBackups := make([]string, 0, len(testFiles)+1)
-	for _, file := range testFiles {
-		filesBackups = append(filesBackups, fmt.Sprintf("%s.bak", file))
-	}
-
-	filesBackups = append(filesBackups, vtopInitialClusterFile+".bak")
-	filesBackups = append(filesBackups, vtopDefaultsFile+".bak")
-	args = append([]string{"-f"}, filesBackups...)
-	utils.Exec("rm", args...)
-}
-
-func vtopTestFiles() []string {
-	var files []string
-
-	root := "./test/endtoend/operator/"
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-
-		if strings.HasSuffix(path, ".yaml") && !strings.Contains(path, "101_initial_cluster.yaml") {
-			files = append(files, path)
-		}
-
-		return nil
-	})
-	if err != nil {
-		utils.BailOut(err, "failed to walk directory %s", root)
-	}
-
-	return files
 }
