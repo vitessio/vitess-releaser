@@ -129,3 +129,22 @@ func TestUpdateBranchVersion(t *testing.T) {
 		t.Errorf("java/pom.xml no longer takes its version from the revision:\n%s", got)
 	}
 }
+
+func TestIsGARelease(t *testing.T) {
+	for _, tc := range []struct {
+		release string
+		rc      int
+		want    bool
+	}{
+		{"25.0.0", 0, true},
+		{"25.0.0-RC1", 1, false},
+		{"25.0.0-RC2", 2, false},
+		{"25.0.1", 0, false},
+		{"25.1.0", 0, false},
+		{"", 0, false},
+	} {
+		if got := IsGARelease(tc.release, tc.rc); got != tc.want {
+			t.Errorf("IsGARelease(%q, %d) = %v, want %v", tc.release, tc.rc, got, tc.want)
+		}
+	}
+}

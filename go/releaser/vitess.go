@@ -156,7 +156,7 @@ func FindNextRelease(remote, majorRelease string, isVtOp bool, rc int) (currentR
 	}
 
 	isLatest := mainMajorNb-1 == majorNb
-	ga = rc == 0 && releaseParts[1] == "0" && releaseParts[2] == "0"
+	ga = IsGARelease(currentRelease, rc)
 
 	if isVtOp {
 		isLatest = mainMajorNb == majorNb
@@ -164,6 +164,14 @@ func FindNextRelease(remote, majorRelease string, isVtOp bool, rc int) (currentR
 	}
 
 	return currentRelease, releaseBranchName, isLatest, false, ga
+}
+
+// IsGARelease reports whether release, X.Y.Z with an optional -RCN, is the GA
+// release of a major version: X.0.0 and not a release candidate.
+func IsGARelease(release string, rc int) bool {
+	parts := strings.Split(RemoveRCFromReleaseTitle(release), ".")
+
+	return rc == 0 && len(parts) == 3 && parts[1] == "0" && parts[2] == "0"
 }
 
 func FindPreviousRelease(remote, currentMajor string) string {

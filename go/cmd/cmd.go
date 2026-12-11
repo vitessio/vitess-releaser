@@ -177,6 +177,12 @@ func setUpVitessReleaseInformation(s *releaser.State, repo string, rc int) (rele
 	}
 	if vitessRelease.Release == "" {
 		vitessRelease.Release = releaser.AddRCToReleaseTitle(release, rcIncrement)
+	} else {
+		// The open release issue names the release being made. The next release
+		// FindNextRelease finds may already be the one after it: on a branch that
+		// takes its versions from the release tags it moves on as soon as the tag
+		// is pushed, so a restart after tagging v25.0.0 finds 25.0.1.
+		vitessRelease.GA = releaser.IsGARelease(releaseFromIssue, rcIncrement)
 	}
 
 	return vitessRelease, issueNb, issueLink
