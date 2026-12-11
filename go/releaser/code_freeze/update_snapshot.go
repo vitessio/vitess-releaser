@@ -18,6 +18,7 @@ package code_freeze
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/vitessio/vitess-releaser/go/releaser"
 	"github.com/vitessio/vitess-releaser/go/releaser/git"
@@ -70,11 +71,28 @@ func UpdateSnapshotOnMain(state *releaser.State) (*logging.ProgressLogging, func
 		pl.NewStepf("Create new branch based on %s/%s", state.VitessRelease.Remote, "main")
 		newBranchName := git.FindNewGeneratedBranch(state.VitessRelease.Remote, "main", "snapshot-update")
 
-		pl.NewStepf("Update version.go")
-		releaser.UpdateVersionGoFile(snapshotRelease)
+		body := fmt.Sprintf("Includes the changes required to update the SNAPSHOT version (v%s) after the release of v%s.", snapshotRelease, state.VitessRelease.Release)
 
-		pl.NewStepf("Update the Java directory")
-		releaser.UpdateJavaDir(snapshotRelease)
+		if releaser.VersionsFromTags() {
+			// The version of each build comes from the release tags: main only
+			// moves to the next major version, which builds without the tags
+			// report.
+			nextMajor := nextNextRelease[:strings.Index(nextNextRelease, ".")]
+
+			pl.NewStepf("Update branchVersion in version.go to %s.0", nextMajor)
+			releaser.UpdateBranchVersion(nextMajor)
+
+			pl.NewStepf("Update the default version of the Java artifacts to %s.0.0-SNAPSHOT", nextMajor)
+			releaser.UpdateJavaDefaultRevision(nextMajor)
+
+			body = fmt.Sprintf("Moves `main` to the next major version, `%s.0`, after `%s` was cut for the v%s release: `branchVersion` in `go/vt/servenv/version.go` and the default version of the Java artifacts in `java/pom.xml`. Builds take their version from the release tags; these are the versions of builds that cannot see them.", nextMajor, state.VitessRelease.ReleaseBranch, state.VitessRelease.Release)
+		} else {
+			pl.NewStepf("Update version.go")
+			releaser.UpdateVersionGoFile(snapshotRelease)
+
+			pl.NewStepf("Update the Java directory")
+			releaser.UpdateJavaDir(snapshotRelease)
+		}
 
 		pl.NewStepf("Commit and push to branch %s", newBranchName)
 
@@ -93,7 +111,7 @@ func UpdateSnapshotOnMain(state *releaser.State) (*logging.ProgressLogging, func
 
 		pr := github.PR{
 			Title:  snapshotUpdatePRName,
-			Body:   fmt.Sprintf("Includes the changes required to update the SNAPSHOT version (v%s) after the release of v%s.", snapshotRelease, state.VitessRelease.Release),
+			Body:   body,
 			Branch: newBranchName,
 			Base:   "main",
 			Labels: []github.Label{{Name: "Component: General"}, {Name: "Type: Release"}},

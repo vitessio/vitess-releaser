@@ -113,15 +113,34 @@ func CreateReleasePR(state *releaser.State) (*logging.ProgressLogging, func() st
 		}
 
 		lowerRelease := strings.ToLower(state.VitessRelease.Release)
+		vtopRelease := strings.ToLower(releaser.AddRCToReleaseTitle(state.VtOpRelease.Release, state.Issue.RC))
 
-		pl.NewStepf("Update the code examples")
-		updateExamples(lowerRelease, strings.ToLower(releaser.AddRCToReleaseTitle(state.VtOpRelease.Release, state.Issue.RC)))
+		body := fmt.Sprintf("Includes the release notes and release commit for the `v%s` release. Once this PR is merged, we will be able to tag `v%s` on the merge commit.", state.VitessRelease.Release, state.VitessRelease.Release)
 
-		pl.NewStepf("Update version.go")
-		releaser.UpdateVersionGoFile(lowerRelease)
+		if releaser.VersionsFromTags() {
+			body = fmt.Sprintf("Includes the release notes for the `v%s` release. Once this PR is merged, we will be able to tag `v%s` on the merge commit: the version of every build comes from the release tags.", state.VitessRelease.Release, state.VitessRelease.Release)
 
-		pl.NewStepf("Update the Java directory")
-		releaser.UpdateJavaDir(lowerRelease)
+			// The version of each build comes from the release tags, and the
+			// latest release of each minor version is also published as vX.Y:
+			// the examples use the images of the minor version, which needs
+			// a change only on the first release of the branch.
+			minor := releaseToMinor(lowerRelease)
+
+			pl.NewStepf("Update the code examples to the images of v%s", minor)
+			updateExamples(minor, vtopRelease)
+
+			pl.NewStepf("The version comes from the release tags: version.go stays as it is")
+			pl.NewStepf("The version comes from the release tags: the Java directory stays as it is")
+		} else {
+			pl.NewStepf("Update the code examples")
+			updateExamples(lowerRelease, vtopRelease)
+
+			pl.NewStepf("Update version.go")
+			releaser.UpdateVersionGoFile(lowerRelease)
+
+			pl.NewStepf("Update the Java directory")
+			releaser.UpdateJavaDir(lowerRelease)
+		}
 
 		pl.NewStepf("Commit the update to the codebase for the v%s release", state.VitessRelease.Release)
 
@@ -144,7 +163,7 @@ func CreateReleasePR(state *releaser.State) (*logging.ProgressLogging, func() st
 
 		pr := github.PR{
 			Title:  releasePRName,
-			Body:   fmt.Sprintf("Includes the release notes and release commit for the `v%s` release. Once this PR is merged, we will be able to tag `v%s` on the merge commit.", state.VitessRelease.Release, state.VitessRelease.Release),
+			Body:   body,
 			Branch: newBranchName,
 			Base:   state.VitessRelease.ReleaseBranch,
 			Labels: []github.Label{{Name: "Component: General"}, {Name: "Type: Release"}, {Name: "Do Not Merge"}},
@@ -156,6 +175,17 @@ func CreateReleasePR(state *releaser.State) (*logging.ProgressLogging, func() st
 
 		return url
 	}
+}
+
+// releaseToMinor returns the minor version of a release: 25.0 for 25.0.3 or
+// 25.0.0-rc1.
+func releaseToMinor(release string) string {
+	parts := strings.SplitN(release, ".", 3)
+	if len(parts) != 3 {
+		utils.BailOut(nil, "expected the release to have format x.x.x but was %s", release)
+	}
+
+	return parts[0] + "." + parts[1]
 }
 
 // findFilesRecursive will fetch the full list of files that have to be

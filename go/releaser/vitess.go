@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ import (
 
 const (
 	versionGoFile = "./go/vt/servenv/version.go"
+	javaPomFile   = "./java/pom.xml"
 	versionGo     = `/*
 Copyright %d The Vitess Authors.
 
@@ -56,6 +58,25 @@ const versionName = "%s"
 `
 )
 
+var (
+	branchVersionRE = regexp.MustCompile(`const branchVersion = "[0-9]+\.[0-9]+"`)
+	javaRevisionRE  = regexp.MustCompile(`<revision>[^<]*</revision>`)
+)
+
+// VersionsFromTags reports whether the branch of vitessio/vitess that is checked
+// out takes the version of its builds from the release tags
+// (vitessio/vitess#22481): its version.go holds branchVersion, the major and
+// minor version of the branch, instead of versionName. A release then changes no
+// version in the code: the release tags are the version.
+func VersionsFromTags() bool {
+	content, err := os.ReadFile(versionGoFile)
+	if err != nil {
+		utils.BailOut(err, "failed to read %s", versionGoFile)
+	}
+
+	return branchVersionRE.Match(content)
+}
+
 // FindNextRelease finds the next release that needs to be released for the given
 // major release increment. And also tell whether this release is going to be the
 // latest release of Vitess or not.
@@ -67,7 +88,7 @@ const versionName = "%s"
 // to a release branch matching the given major release number. The SNAPSHOT version
 // on that release branch is then returned.
 func FindNextRelease(remote, majorRelease string, isVtOp bool, rc int) (currentRelease, releaseBranchName string, isLatestRelease, isFromMain, ga bool) {
-	fnGetCurrentRelease := getCurrentReleaseVitess
+	fnGetCurrentRelease := func() string { return getCurrentReleaseVitess(remote) }
 	fnReleaseToMajor := releaseToMajorVitess
 	releaseBranchName = fmt.Sprintf("release-%s.0", majorRelease)
 
@@ -156,7 +177,7 @@ func FindPreviousRelease(remote, currentMajor string) string {
 	git.Checkout(previousReleaseBranch)
 	git.ResetHard(remote, previousReleaseBranch)
 
-	currentRelease := getCurrentReleaseVitess()
+	currentRelease := getCurrentReleaseVitess(remote)
 	currentReleaseSlice := strings.Split(currentRelease, ".")
 
 	if len(currentReleaseSlice) != 3 {
@@ -180,7 +201,16 @@ func FindNextMajorRelease(currentMajor string) string {
 	return fmt.Sprintf("%d.0.0", majorNb+1)
 }
 
-func getCurrentReleaseVitess() string {
+// getCurrentReleaseVitess returns the release the branch that is checked out
+// works towards, X.Y.Z. A branch that takes its versions from the release tags
+// finds it from the tags on remote, with tools/version.sh; an older branch
+// holds it in versionName, as X.Y.Z-SNAPSHOT.
+func getCurrentReleaseVitess(remote string) string {
+	if VersionsFromTags() {
+		out := utils.Exec("./tools/version.sh", "next-release", remote)
+		return strings.TrimSpace(out)
+	}
+
 	// Execute the following command to find the version from the `version.go` file:
 	// sed -n 's/.*versionName.*\"\([[:digit:]\.]*\).*\"/\1/p' ./go/vt/servenv/version.go
 	out := utils.Exec("sed", "-n", "s/.*versionName.*\"\\([[:digit:]\\.]*\\).*\"/\\1/p", "./go/vt/servenv/version.go")
@@ -205,6 +235,39 @@ func releaseToMajorVtOp(release string) string {
 	}
 
 	return fmt.Sprintf("%s.%s", parts[0], parts[1])
+}
+
+// UpdateBranchVersion sets branchVersion in version.go to major.0, on a branch
+// that takes its versions from the release tags: on main, when a release branch
+// is cut from it.
+func UpdateBranchVersion(major string) {
+	replaceOnce(versionGoFile, branchVersionRE, fmt.Sprintf(`const branchVersion = "%s.0"`, major))
+}
+
+// UpdateJavaDefaultRevision sets the default version of the Java artifacts in
+// java/pom.xml, the one builds without the release tags use, to
+// major.0.0-SNAPSHOT, on a branch that takes its versions from the release tags.
+// It changes together with branchVersion.
+func UpdateJavaDefaultRevision(major string) {
+	replaceOnce(javaPomFile, javaRevisionRE, fmt.Sprintf("<revision>%s.0.0-SNAPSHOT</revision>", major))
+}
+
+// replaceOnce replaces the one match of re in the file at path with
+// replacement, and fails if there is not exactly one.
+func replaceOnce(path string, re *regexp.Regexp, replacement string) {
+	content, err := os.ReadFile(path)
+	if err != nil {
+		utils.BailOut(err, "failed to read %s", path)
+	}
+
+	if n := len(re.FindAllIndex(content, -1)); n != 1 {
+		utils.BailOut(nil, "expected one match of %s in %s, found %d", re, path, n)
+	}
+
+	err = os.WriteFile(path, re.ReplaceAllLiteral(content, []byte(replacement)), 0o644)
+	if err != nil {
+		utils.BailOut(err, "failed to write to file %s", path)
+	}
 }
 
 func UpdateVersionGoFile(newVersion string) {
