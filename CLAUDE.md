@@ -70,12 +70,12 @@ For testing without affecting production repositories:
 ## Important Constants
 
 - Current tool version defined in `go/cmd/cmd.go` as `VERSION` constant
-- Vitess version file path: `./go/vt/servenv/version.go` (in Vitess repo)
+- Vitess version file path: `./go/vt/servenv/version.go` (in Vitess repo): `branchVersion` (major and minor) on branches that take their versions from the release tags, `versionName` (`X.Y.Z-SNAPSHOT`) on older ones
 - Release branches follow pattern: `release-XX.0` for Vitess, `release-X.XX` for VitessOperator
 
 ## Release Types
 
 - **RC Release**: `--rc=N` flag for release candidates
 - **GA Release**: No RC flag for general availability 
-- **Patch Release**: Determined by SNAPSHOT version on release branch
+- **Patch Release**: The release after the latest tag of the release branch (`tools/version.sh next-release` in Vitess), or its SNAPSHOT version on older branches
 - **VitessOperator**: Optional parallel release with `--vtop-release` flag
