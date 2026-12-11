@@ -18,6 +18,7 @@ package releaser
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -104,6 +105,19 @@ if [ "$1 $2" = "next-release upstream" ]; then echo 25.0.3; else exit 1; fi
 		t.Errorf("from the tags: got %q, want 25.0.3", got)
 	}
 
+	// git may warn on the standard error: that is not part of the release.
+	vitessCheckout(t, map[string]string{
+		versionGoFile: versionGoFromTags,
+		"tools/version.sh": `#!/bin/sh
+echo "warning: redirecting to https://github.com/vitessio/vitess.git/" >&2
+echo 25.0.3
+`,
+	})
+
+	if got := getCurrentReleaseVitess("upstream"); got != "25.0.3" {
+		t.Errorf("with a warning: got %q, want 25.0.3", got)
+	}
+
 	vitessCheckout(t, map[string]string{versionGoFile: versionGoSnapshot})
 
 	if got := getCurrentReleaseVitess("upstream"); got != "24.0.8" {
@@ -146,5 +160,38 @@ func TestIsGARelease(t *testing.T) {
 		if got := IsGARelease(tc.release, tc.rc); got != tc.want {
 			t.Errorf("IsGARelease(%q, %d) = %v, want %v", tc.release, tc.rc, got, tc.want)
 		}
+	}
+}
+
+// TestGetCurrentReleaseVitessFails checks that vitess-releaser stops when
+// tools/version.sh fails or prints something that is not a release. It bails out
+// with os.Exit, so each case runs in a child process.
+func TestGetCurrentReleaseVitessFails(t *testing.T) {
+	scripts := map[string]string{
+		"fails": `#!/bin/sh
+echo "could not list the tags of upstream" >&2
+exit 1
+`,
+		"not a release": `#!/bin/sh
+echo 25.0
+`,
+	}
+
+	if name := os.Getenv("VERSION_SH_CASE"); name != "" {
+		vitessCheckout(t, map[string]string{versionGoFile: versionGoFromTags, "tools/version.sh": scripts[name]})
+		getCurrentReleaseVitess("upstream")
+
+		return
+	}
+
+	for name := range scripts {
+		t.Run(name, func(t *testing.T) {
+			cmd := exec.Command(os.Args[0], "-test.run=^TestGetCurrentReleaseVitessFails$")
+			cmd.Env = append(os.Environ(), "VERSION_SH_CASE="+name)
+
+			if out, err := cmd.CombinedOutput(); err == nil {
+				t.Errorf("vitess-releaser went on:\n%s", out)
+			}
+		})
 	}
 }

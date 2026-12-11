@@ -24,6 +24,7 @@ import (
 	"github.com/vitessio/vitess-releaser/go/releaser/git"
 	"github.com/vitessio/vitess-releaser/go/releaser/github"
 	"github.com/vitessio/vitess-releaser/go/releaser/logging"
+	"github.com/vitessio/vitess-releaser/go/releaser/utils"
 )
 
 func UpdateSnapshotOnMain(state *releaser.State) (*logging.ProgressLogging, func() string) {
@@ -77,7 +78,10 @@ func UpdateSnapshotOnMain(state *releaser.State) (*logging.ProgressLogging, func
 			// The version of each build comes from the release tags: main only
 			// moves to the next major version, which builds without the tags
 			// report.
-			nextMajor := nextNextRelease[:strings.Index(nextNextRelease, ".")]
+			nextMajor, _, found := strings.Cut(nextNextRelease, ".")
+			if !found {
+				utils.BailOut(nil, "could not find the release after %s, got %q", state.VitessRelease.Release, nextNextRelease)
+			}
 
 			pl.NewStepf("Update branchVersion in version.go to %s.0", nextMajor)
 			releaser.UpdateBranchVersion(nextMajor)

@@ -19,7 +19,9 @@ package pre_release
 import (
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/vitessio/vitess-releaser/go/releaser"
@@ -188,6 +190,47 @@ func releaseToMinor(release string) string {
 	return parts[0] + "." + parts[1]
 }
 
+var (
+	// liteImageRE matches a vitess/lite image and its tag: latest, mysql80,
+	// v24.0.6-mysql80, v25.0, ...
+	liteImageRE = regexp.MustCompile(`vitess/lite:[0-9A-Za-z._-]+`)
+	// liteFlavorRE matches the MySQL flavor of a vitess/lite tag: mysql80 in
+	// mysql80 (the latest image of that flavor) or in v24.0.6-mysql80.
+	liteFlavorRE = regexp.MustCompile(`(?:^|-)((?:mysql|percona)[0-9]+)$`)
+)
+
+// liteImage returns the vitess/lite image of version, vX.Y.Z or vX.Y, with the
+// MySQL flavor of the image it replaces: the images of each flavor are published
+// as vX.Y.Z-mysql80, vX.Y-mysql80, ...
+func liteImage(image, version string) string {
+	tag := strings.TrimPrefix(image, "vitess/lite:")
+	if m := liteFlavorRE.FindStringSubmatch(tag); m != nil {
+		return fmt.Sprintf("vitess/lite:v%s-%s", version, m[1])
+	}
+
+	return fmt.Sprintf("vitess/lite:v%s", version)
+}
+
+// updateLiteImages points the vitess/lite images in file at version and keeps
+// their MySQL flavor.
+func updateLiteImages(file, version string) {
+	content, err := os.ReadFile(file)
+	if err != nil {
+		utils.BailOut(err, "failed to read %s", file)
+	}
+
+	updated := liteImageRE.ReplaceAllStringFunc(string(content), func(image string) string {
+		return liteImage(image, version)
+	})
+	if updated == string(content) {
+		return
+	}
+
+	if err := os.WriteFile(file, []byte(updated), 0o644); err != nil {
+		utils.BailOut(err, "failed to write %s", file)
+	}
+}
+
 // findFilesRecursive will fetch the full list of files that have to be
 // updated when modifying the Vitess examples, here is what it looks
 // like using the sed command in bash:
@@ -225,12 +268,12 @@ func findFilesRecursive() []string {
 func updateExamples(newVersion, vtopNewVersion string) {
 	files := findFilesRecursive()
 
-	// sed -i.bak -E "s/vitess\/lite:(.*)/vitess\/lite:v$1/g" $compose_example_files $compose_example_sub_files $vtop_example_files
-	args := append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/lite:(.*)/vitess\\/lite:v%s/g", newVersion)}, files...)
-	utils.Exec("sed", args...)
+	for _, file := range files {
+		updateLiteImages(file, newVersion)
+	}
 
 	// sed -i.bak -E "s/vitess\/vtadmin:(.*)/vitess\/vtadmin:v$1/g" $compose_example_files $compose_example_sub_files $vtop_example_files
-	args = append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/vtadmin:(.*)/vitess\\/vtadmin:v%s/g", newVersion)}, files...)
+	args := append([]string{"-i.bak", "-E", fmt.Sprintf("s/vitess\\/vtadmin:(.*)/vitess\\/vtadmin:v%s/g", newVersion)}, files...)
 	utils.Exec("sed", args...)
 
 	// modify the docker image tag used for planetscale/vitess-operator

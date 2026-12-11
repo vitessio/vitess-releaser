@@ -61,6 +61,7 @@ const versionName = "%s"
 var (
 	branchVersionRE = regexp.MustCompile(`const branchVersion = "[0-9]+\.[0-9]+"`)
 	javaRevisionRE  = regexp.MustCompile(`<revision>[^<]*</revision>`)
+	releaseRE       = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
 // VersionsFromTags reports whether the branch of vitessio/vitess that is checked
@@ -215,8 +216,22 @@ func FindNextMajorRelease(currentMajor string) string {
 // holds it in versionName, as X.Y.Z-SNAPSHOT.
 func getCurrentReleaseVitess(remote string) string {
 	if VersionsFromTags() {
-		out := utils.Exec("./tools/version.sh", "next-release", remote)
-		return strings.TrimSpace(out)
+		// Only the standard output is the release: git may warn on the standard error.
+		cmd := exec.Command("./tools/version.sh", "next-release", remote)
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+
+		out, err := cmd.Output()
+		if err != nil {
+			utils.BailOut(err, "failed to find the next release with %s, got: %s", cmd.String(), stderr.String())
+		}
+
+		release := strings.TrimSpace(string(out))
+		if !releaseRE.MatchString(release) {
+			utils.BailOut(nil, "%s printed %q, not a release such as 25.0.3", cmd.String(), release)
+		}
+
+		return release
 	}
 
 	// Execute the following command to find the version from the `version.go` file:
