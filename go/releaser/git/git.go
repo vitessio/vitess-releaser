@@ -89,20 +89,27 @@ func CommitAll(msg string) (empty bool) {
 	return false
 }
 
-// FindRemoteName takes the output of `git remote -v` and a repository name,
-// and returns the name of the remote associated with that repository.
-// If no remote is found, an empty string is returned.
+// FindRemoteName returns the name of the remote of the repository, such as
+// vitessio/vitess, or an empty string if there is none.
 func FindRemoteName(repository string) string {
-	out := utils.Exec("git", "remote", "-v")
+	return remoteNameIn(utils.Exec("git", "remote", "-v"), repository)
+}
 
-	lines := strings.Split(out, "\n")
-	for _, line := range lines {
+// remoteNameIn returns the name of the first remote in remotes, the output of
+// `git remote -v`, whose URL names the repository: vitessio/vitess is
+// https://github.com/vitessio/vitess.git or git@github.com:vitessio/vitess, but
+// not vitessio/vitess-ghsa-... or someone/vitess.
+func remoteNameIn(remotes, repository string) string {
+	for _, line := range strings.Split(remotes, "\n") {
 		parts := strings.Fields(line)
-		if len(parts) >= 2 {
-			remoteName, remoteURL := parts[0], parts[1]
-			if strings.Contains(remoteURL, repository) {
-				return remoteName
-			}
+		if len(parts) < 2 {
+			continue
+		}
+
+		remoteName, remoteURL := parts[0], parts[1]
+		remoteURL = strings.TrimSuffix(strings.TrimSuffix(remoteURL, "/"), ".git")
+		if strings.HasSuffix(remoteURL, "/"+repository) || strings.HasSuffix(remoteURL, ":"+repository) {
+			return remoteName
 		}
 	}
 

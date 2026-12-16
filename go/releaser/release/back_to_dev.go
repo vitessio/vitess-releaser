@@ -50,6 +50,17 @@ func BackToDevModeOnBranch(state *releaser.State, itemToUpdate *releaser.ItemWit
 		git.CorrectCleanRepo(state.VitessRelease.Repo)
 		git.ResetHard(state.VitessRelease.Remote, branch)
 
+		if releaser.VersionsFromTags() {
+			// The version of each build comes from the release tags: a release
+			// changes no version in the code, so there is none to change back.
+			pl.TotalSteps = 4 // only 4 total steps in this situation
+			pl.NewStepf("The version comes from the release tags: %s needs no back to dev mode", branch)
+
+			done = true
+
+			return ""
+		}
+
 		// If we are releasing an RC release, the next SNAPSHOT version on the release branch
 		// will be the same release as the RC but without the RC tag.
 		var nextNextRelease string

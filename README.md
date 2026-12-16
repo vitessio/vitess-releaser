@@ -68,8 +68,9 @@ vitess-releaser --date="2024-02-07" --live --release=19 --vtop-release=2.12
 
 In this example we are releasing `v19.0.1` of vitess, and there are no vitess-operator release.
 
-The version to release is defined based on the `SNAPSHOT` version of the release branch.
-In this case, the `release-19.0` branch is on `19.0.1-SNAPSHOT` as we have just released the GA, which is why `v19.0.1` will be released with the following snippet.
+The version to release is the one that follows the latest release of the release branch.
+In this case, `v19.0.0` is the latest tag of `release-19.0` as we have just released the GA, which is why `v19.0.1` will be released with the following snippet.
+Branches that take their versions from the release tags ([vitessio/vitess#22481](https://github.com/vitessio/vitess/pull/22481)) find it from the tags with `tools/version.sh next-release`; older branches hold it in `version.go` as the `SNAPSHOT` version (`19.0.1-SNAPSHOT`).
 
 ```bash
 vitess-releaser --date="2024-02-07" --live --release=19
