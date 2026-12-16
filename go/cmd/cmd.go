@@ -172,20 +172,24 @@ func setUpVitessReleaseInformation(s *releaser.State, repo string, rc int) (rele
 		MajorRelease:      releaseVersion,
 		MajorReleaseNb:    majorReleaseNb,
 		IsLatestRelease:   isLatestRelease,
-		Release:           releaseFromIssue,
-		GA:                ga,
 	}
-	if vitessRelease.Release == "" {
-		vitessRelease.Release = releaser.AddRCToReleaseTitle(release, rcIncrement)
-	} else {
-		// The open release issue names the release being made. The next release
-		// FindNextRelease finds may already be the one after it: on a branch that
-		// takes its versions from the release tags it moves on as soon as the tag
-		// is pushed, so a restart after tagging v25.0.0 finds 25.0.1.
-		vitessRelease.GA = releaser.IsGARelease(releaseFromIssue, rcIncrement)
-	}
+	vitessRelease.Release, vitessRelease.GA = releaseBeingMade(release, ga, releaseFromIssue, rcIncrement)
 
 	return vitessRelease, issueNb, issueLink
+}
+
+// releaseBeingMade returns the release to make, and whether it is a GA release:
+// the one the open release issue names, if there is one, else the next release
+// FindNextRelease found. The next release may already be the one after the
+// issue's: on a branch that takes its versions from the release tags it moves
+// on as soon as the tag is pushed, so a restart after tagging v25.0.0 finds
+// 25.0.1; on an older branch, the same happens once back to dev mode has merged.
+func releaseBeingMade(nextRelease string, nextIsGA bool, releaseFromIssue string, rc int) (string, bool) {
+	if releaseFromIssue == "" {
+		return releaser.AddRCToReleaseTitle(nextRelease, rc), nextIsGA
+	}
+
+	return releaseFromIssue, releaser.IsGARelease(releaseFromIssue, rc)
 }
 
 func setUpVtOpReleaseInformation(s *releaser.State, repo string, rc int) releaser.ReleaseInformation {

@@ -59,7 +59,8 @@ const versionName = "%s"
 )
 
 var (
-	branchVersionRE = regexp.MustCompile(`const branchVersion = "[0-9]+\.[0-9]+"`)
+	branchVersionRE = regexp.MustCompile(`const branchVersion = "([0-9]+)\.[0-9]+"`)
+	versionNameRE   = regexp.MustCompile(`const versionName = "`)
 	javaRevisionRE  = regexp.MustCompile(`<revision>[^<]*</revision>`)
 	releaseRE       = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 )
@@ -69,13 +70,20 @@ var (
 // (vitessio/vitess#22481): its version.go holds branchVersion, the major and
 // minor version of the branch, instead of versionName. A release then changes no
 // version in the code: the release tags are the version.
+// It stops if version.go holds both or neither, rather than take a branch it
+// cannot tell for one of the other kind.
 func VersionsFromTags() bool {
 	content, err := os.ReadFile(versionGoFile)
 	if err != nil {
 		utils.BailOut(err, "failed to read %s", versionGoFile)
 	}
 
-	return branchVersionRE.Match(content)
+	fromTags, fromVersionName := branchVersionRE.Match(content), versionNameRE.Match(content)
+	if fromTags == fromVersionName {
+		utils.BailOut(nil, "%s should hold either branchVersion (`const branchVersion = \"25.0\"`) or versionName (`const versionName = \"24.0.8-SNAPSHOT\"`), found both or neither", versionGoFile)
+	}
+
+	return fromTags
 }
 
 // FindNextRelease finds the next release that needs to be released for the given
@@ -262,8 +270,24 @@ func releaseToMajorVtOp(release string) string {
 
 // UpdateBranchVersion sets branchVersion in version.go to major.0, on a branch
 // that takes its versions from the release tags: on main, when a release branch
-// is cut from it.
+// is cut from it. It only moves branchVersion forward, to the next major version.
 func UpdateBranchVersion(major string) {
+	content, err := os.ReadFile(versionGoFile)
+	if err != nil {
+		utils.BailOut(err, "failed to read %s", versionGoFile)
+	}
+
+	m := branchVersionRE.FindSubmatch(content)
+	if m == nil {
+		utils.BailOut(nil, "found no branchVersion in %s", versionGoFile)
+	}
+
+	current, _ := strconv.Atoi(string(m[1]))
+	next, err := strconv.Atoi(major)
+	if err != nil || next != current+1 {
+		utils.BailOut(err, "branchVersion in %s is %s.0: it moves to the next major version, %d.0, not %s.0", versionGoFile, m[1], current+1, major)
+	}
+
 	replaceOnce(versionGoFile, branchVersionRE, fmt.Sprintf(`const branchVersion = "%s.0"`, major))
 }
 

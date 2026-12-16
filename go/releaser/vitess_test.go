@@ -163,35 +163,110 @@ func TestIsGARelease(t *testing.T) {
 	}
 }
 
-// TestGetCurrentReleaseVitessFails checks that vitess-releaser stops when
-// tools/version.sh fails or prints something that is not a release. It bails out
-// with os.Exit, so each case runs in a child process.
-func TestGetCurrentReleaseVitessFails(t *testing.T) {
-	scripts := map[string]string{
-		"fails": `#!/bin/sh
-echo "could not list the tags of upstream" >&2
-exit 1
-`,
-		"not a release": `#!/bin/sh
-echo 25.0
-`,
+// bailOutCase is a call that has to stop vitess-releaser with utils.BailOut,
+// with a message that holds want.
+type bailOutCase struct {
+	run  func(t *testing.T)
+	want string
+}
+
+const bailOutCaseEnv = "VITESS_RELEASER_BAIL_OUT_CASE"
+
+// testBailOuts runs each case in a child process that runs only the calling
+// test, since utils.BailOut stops the process with os.Exit, and checks that the
+// child stopped with the case's message.
+func testBailOuts(t *testing.T, cases map[string]bailOutCase) {
+	t.Helper()
+
+	if name, ok := os.LookupEnv(bailOutCaseEnv); ok {
+		c, found := cases[name]
+		if !found {
+			t.Fatalf("no case %q", name)
+		}
+
+		c.run(t)
+		t.Fatalf("case %q went on", name)
 	}
 
-	if name := os.Getenv("VERSION_SH_CASE"); name != "" {
-		vitessCheckout(t, map[string]string{versionGoFile: versionGoFromTags, "tools/version.sh": scripts[name]})
-		getCurrentReleaseVitess("upstream")
-
-		return
-	}
-
-	for name := range scripts {
+	test := t.Name()
+	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
-			cmd := exec.Command(os.Args[0], "-test.run=^TestGetCurrentReleaseVitessFails$")
-			cmd.Env = append(os.Environ(), "VERSION_SH_CASE="+name)
+			cmd := exec.Command(os.Args[0], "-test.run=^"+test+"$")
+			cmd.Env = append(os.Environ(), bailOutCaseEnv+"="+name)
 
-			if out, err := cmd.CombinedOutput(); err == nil {
-				t.Errorf("vitess-releaser went on:\n%s", out)
+			out, err := cmd.CombinedOutput()
+			if err == nil || !strings.Contains(string(out), c.want) {
+				t.Errorf("vitess-releaser did not stop with %q (%v):\n%s", c.want, err, out)
 			}
 		})
 	}
+}
+
+// TestGetCurrentReleaseVitessFails checks that vitess-releaser stops when
+// tools/version.sh fails or prints something that is not a release.
+func TestGetCurrentReleaseVitessFails(t *testing.T) {
+	withVersionSh := func(script string) func(t *testing.T) {
+		return func(t *testing.T) {
+			vitessCheckout(t, map[string]string{versionGoFile: versionGoFromTags, "tools/version.sh": script})
+			getCurrentReleaseVitess("upstream")
+		}
+	}
+
+	testBailOuts(t, map[string]bailOutCase{
+		"fails": {
+			run: withVersionSh(`#!/bin/sh
+echo 25.0.3
+echo "could not list the tags of upstream" >&2
+exit 1
+`),
+			want: "could not list the tags of upstream",
+		},
+		"not a release": {
+			run: withVersionSh(`#!/bin/sh
+echo 25.0
+`),
+			want: `printed "25.0"`,
+		},
+	})
+}
+
+// TestVersionsFromTagsFails checks that vitess-releaser stops on a version.go
+// that holds both branchVersion and versionName, or neither.
+func TestVersionsFromTagsFails(t *testing.T) {
+	withVersionGo := func(content string) func(t *testing.T) {
+		return func(t *testing.T) {
+			vitessCheckout(t, map[string]string{versionGoFile: content})
+			VersionsFromTags()
+		}
+	}
+
+	testBailOuts(t, map[string]bailOutCase{
+		"both":    {run: withVersionGo(versionGoFromTags + versionGoSnapshot), want: "found both or neither"},
+		"neither": {run: withVersionGo("package servenv\n\nvar branchVersion = \"25.0\"\n"), want: "found both or neither"},
+	})
+}
+
+// TestUpdateBranchVersionFails checks that branchVersion only moves to the next
+// major version, and that a file to update has exactly one place to change.
+func TestUpdateBranchVersionFails(t *testing.T) {
+	update := func(major string) func(t *testing.T) {
+		return func(t *testing.T) {
+			vitessCheckout(t, map[string]string{versionGoFile: versionGoFromTags})
+			UpdateBranchVersion(major)
+		}
+	}
+	updateJava := func(pom string) func(t *testing.T) {
+		return func(t *testing.T) {
+			vitessCheckout(t, map[string]string{javaPomFile: pom})
+			UpdateJavaDefaultRevision("26")
+		}
+	}
+
+	testBailOuts(t, map[string]bailOutCase{
+		"backwards":     {run: update("24"), want: "not 24.0"},
+		"unchanged":     {run: update("25"), want: "not 25.0"},
+		"past the next": {run: update("27"), want: "not 27.0"},
+		"no revision":   {run: updateJava("<project/>\n"), want: "found 0"},
+		"two revisions": {run: updateJava(javaPom + javaPom), want: "found 2"},
+	})
 }
