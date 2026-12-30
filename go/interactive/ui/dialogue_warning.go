@@ -17,9 +17,9 @@ limitations under the License.
 package ui
 
 import (
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/table"
 )
 
 type warningDialog struct {
@@ -42,14 +42,14 @@ func (c warningDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return c, nil
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return c, popDialog
 	}
 
 	return c, nil
 }
 
-func (c warningDialog) View() string {
+func (c warningDialog) View() tea.View {
 	var rows [][]string
 	for _, s := range c.message {
 		rows = append(rows, []string{s})
@@ -59,5 +59,5 @@ func (c warningDialog) View() string {
 	lines = append(lines, table.New().Data(table.NewStringData(rows...)).Width(c.width).Render())
 	lines = append(lines, "", "Press any key to continue")
 
-	return lipgloss.JoinVertical(lipgloss.Center, lines...)
+	return tea.NewView(lipgloss.JoinVertical(lipgloss.Center, lines...))
 }

@@ -19,10 +19,10 @@ package ui
 import (
 	"time"
 
-	"github.com/charmbracelet/bubbles/progress"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
+	"charm.land/bubbles/v2/progress"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/table"
 
 	"github.com/vitessio/vitess-releaser/go/releaser/logging"
 )
@@ -39,7 +39,7 @@ func NewProgressDialog(title string, pl *logging.ProgressLogging) *ProgressDialo
 	return &ProgressDialog{
 		title:       title,
 		pl:          pl,
-		progressBar: progress.New(progress.WithDefaultGradient()),
+		progressBar: progress.New(progress.WithDefaultBlend()),
 	}
 }
 
@@ -62,7 +62,7 @@ func (c ProgressDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		c.height = msg.Height
 		c.width = msg.Width
-		c.progressBar.Width = msg.Width
+		c.progressBar.SetWidth(msg.Width)
 
 		return c, nil
 
@@ -72,7 +72,7 @@ func (c ProgressDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return c, tea.Batch(tickCmd(), cmd)
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if c.pl.GetDone() != c.pl.GetTotal() {
 			return c, nil
 		}
@@ -81,8 +81,8 @@ func (c ProgressDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	// FrameMsg is sent when the progress bar wants to animate itself
 	case progress.FrameMsg:
-		progressModel, cmd := c.progressBar.Update(msg)
-		c.progressBar = progressModel.(progress.Model)
+		var cmd tea.Cmd
+		c.progressBar, cmd = c.progressBar.Update(msg)
 
 		return c, cmd
 	}
@@ -90,7 +90,7 @@ func (c ProgressDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return c, nil
 }
 
-func (c ProgressDialog) View() string {
+func (c ProgressDialog) View() tea.View {
 	var rows [][]string
 	for _, s := range c.progress {
 		rows = append(rows, []string{s})
@@ -103,5 +103,5 @@ func (c ProgressDialog) View() string {
 		lines = append(lines, "", "Press any key to continue")
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Center, lines...)
+	return tea.NewView(lipgloss.JoinVertical(lipgloss.Center, lines...))
 }
