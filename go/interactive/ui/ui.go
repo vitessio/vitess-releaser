@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/vitessio/vitess-releaser/go/releaser"
 )
@@ -55,7 +55,6 @@ func (m UI) Init() tea.Cmd {
 	}
 
 	cmds = append(cmds, m.Active.Init())
-	cmds = append(cmds, tea.EnterAltScreen)
 
 	return tea.Batch(cmds...)
 }
@@ -86,7 +85,7 @@ func (m UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case _push:
 		m.Stack = append(m.Stack, m.Active)
 		return m.newActive(msg.m)
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			return m, tea.Quit
@@ -119,27 +118,32 @@ func (m UI) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-func (m UI) View() string {
+func (m UI) View() tea.View {
+	var content string
 	if _, ok := m.Active.(ProgressDialog); ok {
-		return m.Active.View()
+		content = m.Active.View().Content
+	} else {
+		elems := []string{
+			m.Active.View().Content,
+			"",
+		}
+
+		elems = append(elems, bgStyle.Render("Vitess Releaser: 'q' = back, 'enter' = action"))
+		elems = append(elems, bgStyle.Render(fmt.Sprintf("Vitess repo: %s | Vitess release: v%s", m.State.VitessRelease.Repo, m.State.VitessRelease.Release)))
+
+		if m.State.VtOpRelease.Release != "" {
+			elems = append(elems, bgStyle.Render(fmt.Sprintf("Vtop repo: %s | Vtop release: v%s", m.State.VtOpRelease.Repo, releaser.AddRCToReleaseTitle(m.State.VtOpRelease.Release, m.State.Issue.RC))))
+		}
+
+		elems = append(elems, bgStyle.Render(fmt.Sprintf("Release Date: %s", m.State.Issue.Date.Format(time.DateOnly))))
+
+		content = lipgloss.JoinVertical(
+			lipgloss.Left,
+			elems...,
+		)
 	}
 
-	elems := []string{
-		m.Active.View(),
-		"",
-	}
-
-	elems = append(elems, bgStyle.Render("Vitess Releaser: 'q' = back, 'enter' = action"))
-	elems = append(elems, bgStyle.Render(fmt.Sprintf("Vitess repo: %s | Vitess release: v%s", m.State.VitessRelease.Repo, m.State.VitessRelease.Release)))
-
-	if m.State.VtOpRelease.Release != "" {
-		elems = append(elems, bgStyle.Render(fmt.Sprintf("Vtop repo: %s | Vtop release: v%s", m.State.VtOpRelease.Repo, releaser.AddRCToReleaseTitle(m.State.VtOpRelease.Release, m.State.Issue.RC))))
-	}
-
-	elems = append(elems, bgStyle.Render(fmt.Sprintf("Release Date: %s", m.State.Issue.Date.Format(time.DateOnly))))
-
-	return lipgloss.JoinVertical(
-		lipgloss.Left,
-		elems...,
-	)
+	v := tea.NewView(content)
+	v.AltScreen = true
+	return v
 }

@@ -17,7 +17,7 @@ limitations under the License.
 package ui
 
 import (
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 )
 
 var (
@@ -28,7 +28,7 @@ var (
 	borderStyle   = lipgloss.NewStyle().Foreground(lightGray)
 )
 
-const (
+var (
 	vitessOrange = lipgloss.Color("#DE6E39")
 	white        = lipgloss.Color("#FFFFFF")
 	darkGray     = lipgloss.Color("#767676")

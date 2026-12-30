@@ -19,9 +19,9 @@ package ui
 import (
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/lipgloss/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"charm.land/lipgloss/v2/table"
 
 	"github.com/vitessio/vitess-releaser/go/interactive/state"
 )
@@ -50,19 +50,14 @@ func (c *DoneDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		return c, nil
 
-	case tea.KeyMsg:
-		switch msg.Type {
-		case tea.KeyEnter:
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "enter", "q":
 			return c, popDialog
-		case tea.KeyRunes:
-			switch string(msg.Runes) {
-			case "q":
-				return c, popDialog
-			case "x":
-				return c, func() tea.Msg {
-					c.IsDone = !c.IsDone
-					return DoneDialogAction(c.StepName)
-				}
+		case "x":
+			return c, func() tea.Msg {
+				c.IsDone = !c.IsDone
+				return DoneDialogAction(c.StepName)
 			}
 		}
 	}
@@ -70,7 +65,7 @@ func (c *DoneDialog) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return c, nil
 }
 
-func (c *DoneDialog) View() string {
+func (c *DoneDialog) View() tea.View {
 	var rows [][]string
 	for _, s := range c.Message {
 		rows = append(rows, []string{s})
@@ -92,5 +87,5 @@ func (c *DoneDialog) View() string {
 		"Press 'q' or 'enter' to quit.",
 	)
 
-	return lipgloss.JoinVertical(lipgloss.Center, lines...)
+	return tea.NewView(lipgloss.JoinVertical(lipgloss.Center, lines...))
 }

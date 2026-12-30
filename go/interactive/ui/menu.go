@@ -20,9 +20,9 @@ import (
 	"context"
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	tbl "github.com/charmbracelet/lipgloss/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	tbl "charm.land/lipgloss/v2/table"
 
 	"github.com/vitessio/vitess-releaser/go/interactive/state"
 	"github.com/vitessio/vitess-releaser/go/releaser"
@@ -199,7 +199,7 @@ func (m *Menu) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "esc", "q":
 			return m, popDialog
@@ -269,7 +269,7 @@ func (mi *MenuItem) isActBlocked(sequential bool) bool {
 	return currMenuItem != nil && !currMenuItem.IsDone
 }
 
-func (m *Menu) View() string {
+func (m *Menu) View() tea.View {
 	list := tbl.
 		New().
 		Width(m.width).
@@ -288,18 +288,18 @@ func (m *Menu) View() string {
 			}
 			switch col {
 			case 0:
-				s = s.Copy().MaxWidth(3)
+				s = s.MaxWidth(3)
 			case 1:
-				s = s.Copy().MaxWidth(1)
+				s = s.MaxWidth(1)
 			}
 			return
 		}).
 		Render()
 
-	return lipgloss.JoinVertical(lipgloss.Left,
+	return tea.NewView(lipgloss.JoinVertical(lipgloss.Left,
 		lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color(COLOR_GREEN)).Render(m.title),
 		list,
-	)
+	))
 }
 
 func (m *Menu) Done() bool {

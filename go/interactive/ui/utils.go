@@ -16,7 +16,7 @@ limitations under the License.
 
 package ui
 
-import "github.com/charmbracelet/lipgloss"
+import "charm.land/lipgloss/v2"
 
 const (
 	COLOR_GREEN        = "2"
